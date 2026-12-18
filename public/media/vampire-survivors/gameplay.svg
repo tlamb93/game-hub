@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" role="img" aria-label="Illustrative gameplay layout for Vampire Survivors">
+<rect width="1280" height="800" fill="#0b0b14"/><rect x="0" y="0" width="1280" height="800" fill="#581c87" opacity=".18"/>
+<g opacity=".5"><rect x="80" y="380" width="90" height="300" rx="10" fill="#fde047" opacity="0.15"/><rect x="210" y="427" width="120" height="300" rx="10" fill="#fde047" opacity="0.25"/><rect x="340" y="474" width="150" height="300" rx="10" fill="#fde047" opacity="0.35"/><rect x="470" y="381" width="90" height="300" rx="10" fill="#fde047" opacity="0.15"/><rect x="600" y="428" width="120" height="300" rx="10" fill="#fde047" opacity="0.25"/><rect x="730" y="475" width="150" height="300" rx="10" fill="#fde047" opacity="0.35"/><rect x="860" y="382" width="90" height="300" rx="10" fill="#fde047" opacity="0.15"/><rect x="990" y="429" width="120" height="300" rx="10" fill="#fde047" opacity="0.25"/><rect x="1120" y="476" width="150" height="300" rx="10" fill="#fde047" opacity="0.35"/></g>
+<circle cx="640" cy="420" r="34" fill="#fde047"/><circle cx="640" cy="420" r="60" fill="none" stroke="#fde047" stroke-width="3" opacity=".5"/>
+<rect x="40" y="40" width="320" height="26" rx="13" fill="#000" opacity=".5"/><rect x="40" y="40" width="230" height="26" rx="13" fill="#581c87"/>
+<rect x="1040" y="40" width="200" height="200" rx="16" fill="#000" opacity=".45"/>
+<rect x="40" y="700" width="1200" height="60" rx="14" fill="#000" opacity=".45"/>
+<text x="640" y="120" text-anchor="middle" font-family="system-ui,sans-serif" font-size="30" fill="#fff" opacity=".85">ILLUSTRATIVE PLACEHOLDER</text>
+<text x="640" y="160" text-anchor="middle" font-family="system-ui,sans-serif" font-size="22" fill="#fff" opacity=".6">Replace with a verified screenshot: public/media/vampire-survivors/gameplay.(jpg|png|webp)</text>
+</svg>

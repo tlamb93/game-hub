@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 430" role="img" aria-label="The Witcher 3: Wild Hunt placeholder art">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7f1d1d"/><stop offset="1" stop-color="#a3a3a3"/></linearGradient>
+<radialGradient id="v" cx=".5" cy=".5" r=".75"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient></defs>
+<rect width="920" height="430" fill="url(#g)"/>
+<circle cx="0" cy="0" r="20" fill="#fff" opacity="0.04"/><circle cx="137" cy="89" r="73" fill="#fff" opacity="0.06"/><circle cx="274" cy="178" r="36" fill="#fff" opacity="0.08"/><circle cx="411" cy="267" r="89" fill="#fff" opacity="0.1"/><circle cx="548" cy="356" r="52" fill="#fff" opacity="0.04"/><circle cx="685" cy="15" r="105" fill="#fff" opacity="0.06"/><circle cx="822" cy="104" r="68" fill="#fff" opacity="0.08"/><circle cx="39" cy="193" r="31" fill="#fff" opacity="0.1"/><circle cx="176" cy="282" r="84" fill="#fff" opacity="0.04"/><circle cx="313" cy="371" r="47" fill="#fff" opacity="0.06"/><circle cx="450" cy="30" r="100" fill="#fff" opacity="0.08"/><circle cx="587" cy="119" r="63" fill="#fff" opacity="0.1"/><circle cx="724" cy="208" r="26" fill="#fff" opacity="0.04"/><circle cx="861" cy="297" r="79" fill="#fff" opacity="0.06"/>
+<rect width="920" height="430" fill="url(#v)"/>
+<text x="46" y="350" font-family="system-ui,Segoe UI,sans-serif" font-size="58" font-weight="800" fill="#fff">The Witcher 3: Wild Hunt</text>
+<text x="48" y="390" font-family="system-ui,Segoe UI,sans-serif" font-size="22" fill="#fff" opacity=".8">Action RPG · Open World</text>
+</svg>
