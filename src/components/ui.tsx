@@ -219,3 +219,8 @@ export const CompassIcon = I(<><circle cx="12" cy="12" r="9" /><path d="m15.5 8.
 export const SparkIcon = I(<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />);
 export const RefreshIcon = I(<><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8" /><path d="M4 3v5h5" /><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16" /><path d="M20 21v-5h-5" /></>);
 export const TrashIcon = I(<><path d="M4 7h16" /><path d="M9 7V4h6v3" /><path d="M6 7l1 13h10l1-13" /></>);
+export const HeartIcon = I(<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />);
+export const ThumbUpIcon = I(<><path d="M7 10v10H4V10z" /><path d="M7 10l4-7a2 2 0 0 1 3 2l-1 4h5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7" /></>);
+export const ThumbDownIcon = I(<><path d="M7 14V4H4v10z" /><path d="M7 14l4 7a2 2 0 0 0 3-2l-1-4h5a2 2 0 0 0 2-2.3l-1.2-6A2 2 0 0 0 16.8 4H7" /></>);
+export const MehIcon = I(<><circle cx="12" cy="12" r="9" /><path d="M8.5 15h7M9 9.5v.5M15 9.5v.5" /></>);
+export const LibraryIcon = I(<><path d="M4 4h4v16H4zM10 4h4v16h-4z" /><path d="m16 5 3.8-1 2.2 15.6-3.8 1z" /></>);

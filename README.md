@@ -180,6 +180,17 @@ Community paragraphs must not contain numeric scores; the validator rejects thin
 
 ---
 
+## Ratings, library & recommendations
+
+- **Rate fast:** use the four buttons on any game page: Loved it, Liked it, It was okay, Not for me. Tap the current one again to clear it. Or open **Rate games** (`#rate`): one game at a time, keys `1`–`4` to rate, `S` to skip, `Z` to undo. You can also type in any game you've played, including ones that aren't in the hub.
+- **Storage:** ratings are saved in `ratings` in the existing `gamehub_state_v1` document (0–100: 100 / 75 / 50 / 15). Games outside the hub also keep their title. No schema change was needed, and Export/Import includes ratings.
+- **Library** (`#library`):
+  - **Picks for you** ranks unrated hub games by a taste profile built from your ratings (`src/lib/taste.ts`). Each rated game adds its tags, genres, descriptors, structure, progression, longevity and loop comparables, weighted (score−50)/50, so loves pull, "okay" is neutral and dislikes push away.
+  - Each pick shows a match %, the shared traits, and which of your games it resembles.
+  - It also lists games your favourites are compared to that aren't in the hub.
+  - Inside Claude, **Claude's picks** reads your whole library and suggests ten games from anywhere (`src/data/aiPicks.ts`).
+  - Recommendations unlock after 3 ratings.
+
 ## Running inside Claude (any game, written by Claude)
 
 The same build runs as a Claude artifact. There, the page detects the artifact runtime (`window.claude`) and:

@@ -6,7 +6,9 @@ import { filterGames, parseQuery, sortGames, type SortKey } from '../lib/search'
 import { searchGames, type DiscoverHit } from '../data/discover';
 import { href } from '../lib/router';
 import { useAppState } from '../state/AppStateProvider';
-import { BookmarkIcon, CompassIcon, ExternalIcon, Kbd, SafeImage, ScoreRing, SearchIcon, SparkIcon, TierBadge, XIcon, cx } from '../components/ui';
+import { RatingBadge } from '../components/Rating';
+import { MIN_RATINGS_FOR_RECS } from '../lib/taste';
+import { BookmarkIcon, HeartIcon, CompassIcon, ExternalIcon, Kbd, SafeImage, ScoreRing, SearchIcon, SparkIcon, TierBadge, XIcon, cx } from '../components/ui';
 
 const LONGEVITY_LABEL = { 'play-once': 'Play once & beat', replayable: 'Replayable', forever: 'Forever game' } as const;
 
@@ -36,6 +38,7 @@ export function CatalogView({
   const results = useMemo(() => sortGames(filterGames(games, { query, tiers, tags }), sort), [games, query, tiers, tags, sort]);
   const topTags = useMemo(() => allTags(games).slice(0, 14), [games]);
   const savedIds = state.lists.saved?.gameIds ?? [];
+  const ratedCount = Object.keys(state.ratings).length;
 
   useEffect(() => setActive(-1), [query, tiers, tags]);
 
@@ -139,6 +142,14 @@ export function CatalogView({
           <p className="mt-2 text-xs text-zinc-500">
             <Kbd>↑</Kbd> <Kbd>↓</Kbd> to move, <Kbd>Enter</Kbd> to open, <Kbd>Esc</Kbd> to clear. Arrow keys also move around the grid.
           </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <a href={href({ name: 'rate' })} className="btn inline-flex items-center gap-1.5">
+              <HeartIcon className="h-4 w-4" /> Rate games
+            </a>
+            <a href={href({ name: 'library' })} className="text-sm font-medium text-violet-700 hover:underline dark:text-violet-300">
+              {ratedCount >= MIN_RATINGS_FOR_RECS ? `Your library (${ratedCount}) and picks for you →` : `Rate ${MIN_RATINGS_FOR_RECS - ratedCount} more to unlock recommendations →`}
+            </a>
+          </div>
         </div>
       </div>
 
@@ -227,7 +238,7 @@ export function CatalogView({
       ) : (
         <div id="results" ref={gridRef} onKeyDown={onGridKey} className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {results.map((g, i) => (
-            <GameCard key={g.id} game={g} active={i === active} saved={savedIds.includes(g.id)} onFocus={() => setActive(i)} />
+            <GameCard key={g.id} game={g} active={i === active} saved={savedIds.includes(g.id)} rating={state.ratings[g.id]?.score ?? null} onFocus={() => setActive(i)} />
           ))}
         </div>
       )}
@@ -334,7 +345,7 @@ function useDiscover(text: string): DiscoverState {
   return st;
 }
 
-function GameCard({ game: g, active, saved, onFocus }: { game: GameRecord; active: boolean; saved: boolean; onFocus: () => void }) {
+function GameCard({ game: g, active, saved, rating, onFocus }: { game: GameRecord; active: boolean; saved: boolean; rating: number | null; onFocus: () => void }) {
   const consensus = criticConsensus(g.critics) ?? 0;
   const cover = g.media.find((m) => m.kind === 'key-art') ?? g.media[0];
   return (
@@ -358,11 +369,14 @@ function GameCard({ game: g, active, saved, onFocus }: { game: GameRecord; activ
             <SparkIcon className="h-3 w-3" /> AI
           </span>
         )}
-        {saved && (
-          <span className="absolute right-3 top-3 rounded-md bg-black/50 p-1 text-amber-300" title="Saved">
-            <BookmarkIcon className="h-3.5 w-3.5 fill-current" />
-          </span>
-        )}
+        <div className="absolute right-3 top-3 flex items-center gap-1.5">
+          {rating !== null && <RatingBadge score={rating} />}
+          {saved && (
+            <span className="rounded-md bg-black/50 p-1 text-amber-300" title="Saved">
+              <BookmarkIcon className="h-3.5 w-3.5 fill-current" />
+            </span>
+          )}
+        </div>
       </div>
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-3">

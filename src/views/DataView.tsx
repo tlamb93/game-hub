@@ -186,7 +186,7 @@ export function DataView({ games, disclaimer }: { games: GameRecord[]; disclaime
             })}
           </ul>
         )}
-        <p className="mt-3 text-xs text-zinc-500">Coming in v2: multiple lists (Playing, Backlog), personal ratings and recommendations. The storage schema already has room for them.</p>
+        <p className="mt-3 text-xs text-zinc-500">Your ratings and recommendations live on the Library page. Multiple lists (Playing, Backlog) are coming next.</p>
       </Section>
 
       <Section title="Preferences">

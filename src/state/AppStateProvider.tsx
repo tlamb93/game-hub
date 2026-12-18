@@ -146,3 +146,17 @@ export function useSaved(gameId: string) {
     });
   return { saved, toggle };
 }
+
+/** Quick personal rating for one game. `set(null)` clears it. */
+export function useRating(gameId: string, title?: string) {
+  const { state, update, readOnly } = useAppState();
+  const r = state.ratings[gameId];
+  const set = (score: number | null) =>
+    update((s) => {
+      const ratings = { ...s.ratings };
+      if (score === null) delete ratings[gameId];
+      else ratings[gameId] = { score, updatedAt: new Date().toISOString(), ...(title ? { title } : {}) };
+      return { ...s, ratings };
+    });
+  return { score: r?.score ?? null, set, readOnly };
+}

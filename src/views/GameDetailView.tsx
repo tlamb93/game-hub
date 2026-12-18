@@ -4,6 +4,7 @@ import { DECK_TIER_INFO, DECK_WEIGHTS, deckScore } from '../data/games';
 import { LETTER_GRADES, criticConsensus, normalizeCritics } from '../lib/normalize';
 import { href } from '../lib/router';
 import { useAppState, useSaved } from '../state/AppStateProvider';
+import { RatingButtons } from '../components/Rating';
 import {
   AlertIcon,
   ArrowLeftIcon,
@@ -163,6 +164,10 @@ export function GameDetailView({
                 <span className="text-xs text-zinc-500">{g.world.opennessScore}/100</span>
               </Stat>
               <SaveButton id={g.id} />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="label">Your rating</span>
+              <RatingButtons id={g.id} title={g.title} />
             </div>
           </div>
         </div>

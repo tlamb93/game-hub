@@ -9,9 +9,11 @@ import { GameDetailView, TABS } from './views/GameDetailView';
 import { DataView } from './views/DataView';
 import { ExploreGameView } from './views/ExploreGameView';
 import { AiGenerateView } from './views/AiGenerateView';
+import { LibraryView } from './views/LibraryView';
+import { RateView } from './views/RateView';
 import { aiIdFor, deleteAiGame, loadAiGames, saveAiGame } from './data/aiGames';
 import { inClaude } from './lib/claude';
-import { AlertIcon, DatabaseIcon, GridIcon, MoonIcon, SunIcon, XIcon, cx } from './components/ui';
+import { AlertIcon, DatabaseIcon, GridIcon, LibraryIcon, MoonIcon, SunIcon, XIcon, cx } from './components/ui';
 
 type Load = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; games: GameRecord[]; disclaimer: string };
 
@@ -59,7 +61,7 @@ export default function App() {
 
   useEffect(() => {
     const game = route.name === 'game' ? games.find((g) => g.id === route.id) : undefined;
-    document.title = game ? `${game.title} · Game Hub` : route.name === 'explore' ? `${route.title} · Game Hub` : route.name === 'data' ? 'Your data · Game Hub' : 'Game Hub';
+    document.title = game ? `${game.title} · Game Hub` : route.name === 'explore' ? `${route.title} · Game Hub` : route.name === 'data' ? 'Your data · Game Hub' : route.name === 'library' ? 'Your library · Game Hub' : route.name === 'rate' ? 'Rate games · Game Hub' : 'Game Hub';
   }, [route, games]);
 
   let body: React.ReactNode;
@@ -117,11 +119,13 @@ export default function App() {
       body = <GameDetailView key={known.id} game={known} tab={null} onTab={(t) => navigate({ name: 'game', id: known.id, tab: t === TABS[0].id ? null : t }, { replace: true })} onBack={() => navigate({ name: 'catalog' })} neighbours={{}} />;
     else if (aiMode) body = <AiGenerateView key={route.title} title={route.title} onDone={onGenerated} onBack={() => navigate({ name: 'catalog' })} />;
     else body = <ExploreGameView title={route.title} onBack={() => navigate({ name: 'catalog' })} />;
-  } else if (route.name === 'data') body = <DataView games={games} disclaimer={data.disclaimer} />;
+  } else if (route.name === 'rate') body = <RateView games={games} onBack={() => history.length > 1 ? history.back() : navigate({ name: 'catalog' })} />;
+  else if (route.name === 'library') body = <LibraryView games={games} tab={route.tab ?? 'picks'} aiMode={aiMode} />;
+  else if (route.name === 'data') body = <DataView games={games} disclaimer={data.disclaimer} />;
   else body = <CatalogView games={games} onOpen={(id) => navigate({ name: 'game', id, tab: null })} onExplore={(title) => navigate({ name: 'explore', title })} aiMode={aiMode} />;
 
-  const navItem = (name: 'catalog' | 'data', label: string, Icon: typeof GridIcon) => {
-    const on = route.name === name || (name === 'catalog' && (route.name === 'game' || route.name === 'explore'));
+  const navItem = (name: 'catalog' | 'library' | 'data', label: string, Icon: typeof GridIcon) => {
+    const on = route.name === name || (name === 'catalog' && (route.name === 'game' || route.name === 'explore')) || (name === 'library' && route.name === 'rate');
     return (
       <a
         href={href({ name } as never)}
@@ -145,6 +149,7 @@ export default function App() {
           </a>
           <nav className="flex items-center gap-1" aria-label="Main">
             {navItem('catalog', 'Search & Catalog', GridIcon)}
+            {navItem('library', 'Library', LibraryIcon)}
             {navItem('data', 'Saved / Data', DatabaseIcon)}
             <button onClick={toggleTheme} className="ml-1 rounded-lg p-2 text-zinc-500 hover:bg-zinc-200/70 dark:hover:bg-white/5" aria-label="Toggle theme">
               {dark ? <SunIcon /> : <MoonIcon />}

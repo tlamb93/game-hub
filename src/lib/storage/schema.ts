@@ -28,6 +28,8 @@ export interface PersonalRating {
   /** 0–100, same scale as normalized critic scores. */
   score: number;
   updatedAt: string;
+  /** Game title, kept so games outside the hub can still be listed and recommended from. */
+  title?: string;
 }
 
 export interface PersonalNote {

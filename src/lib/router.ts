@@ -8,11 +8,13 @@ export type Route =
   | { name: 'catalog' }
   | { name: 'game'; id: string; tab: string | null }
   | { name: 'explore'; title: string }
-  | { name: 'data' };
+  | { name: 'data' }
+  | { name: 'library'; tab?: 'picks' | 'ratings' }
+  | { name: 'rate' };
 
 /**
  * Hashes are plain names (letters, digits, hyphens) so they survive claude.ai artifact links:
- *   #catalog · #data · #game-<id> · #game-<id>--<tab> · #find-<slug>
+ *   #catalog · #data · #rate · #library · #library-ratings · #game-<id> · #game-<id>--<tab> · #find-<slug>
  * The older "#/game/<id>/<tab>" form is still understood.
  */
 const titles = new Map<string, string>();
@@ -41,6 +43,9 @@ export function parseHash(hash: string): Route {
     return { name: 'catalog' };
   }
   if (h === 'data') return { name: 'data' };
+  if (h === 'rate') return { name: 'rate' };
+  if (h === 'library' || h === 'library-picks') return { name: 'library', tab: 'picks' };
+  if (h === 'library-ratings') return { name: 'library', tab: 'ratings' };
   let m = /^game-(.+?)(?:--([a-z]+))?$/.exec(h);
   if (m) return { name: 'game', id: m[1], tab: m[2] ?? null };
   m = /^find-(.+)$/.exec(h);
@@ -54,6 +59,10 @@ export function href(route: Route): string {
       return '#catalog';
     case 'data':
       return '#data';
+    case 'rate':
+      return '#rate';
+    case 'library':
+      return route.tab === 'ratings' ? '#library-ratings' : '#library';
     case 'explore': {
       const s = slug(route.title) || 'game';
       titles.set(s, route.title);
