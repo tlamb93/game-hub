@@ -10,24 +10,57 @@ export type Route =
   | { name: 'explore'; title: string }
   | { name: 'data' };
 
+/**
+ * Hashes are plain names (letters, digits, hyphens) so they survive claude.ai artifact links:
+ *   #catalog · #data · #game-<id> · #game-<id>--<tab> · #find-<slug>
+ * The older "#/game/<id>/<tab>" form is still understood.
+ */
+const titles = new Map<string, string>();
+
+function slug(s: string): string {
+  return s
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function titleFromSlug(s: string): string {
+  return titles.get(s) ?? s.split('-').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+
 export function parseHash(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
-  if (parts[0] === 'game' && parts[1]) return { name: 'game', id: parts[1], tab: parts[2] ?? null };
-  if (parts[0] === 'explore' && parts[1]) return { name: 'explore', title: parts.slice(1).join('/') };
-  if (parts[0] === 'data') return { name: 'data' };
+  const h = hash.replace(/^#/, '');
+  if (h.startsWith('/')) {
+    const parts = h.split('/').filter(Boolean).map(decodeURIComponent);
+    if (parts[0] === 'game' && parts[1]) return { name: 'game', id: parts[1], tab: parts[2] ?? null };
+    if (parts[0] === 'explore' && parts[1]) return { name: 'explore', title: parts.slice(1).join('/') };
+    if (parts[0] === 'data') return { name: 'data' };
+    return { name: 'catalog' };
+  }
+  if (h === 'data') return { name: 'data' };
+  let m = /^game-(.+?)(?:--([a-z]+))?$/.exec(h);
+  if (m) return { name: 'game', id: m[1], tab: m[2] ?? null };
+  m = /^find-(.+)$/.exec(h);
+  if (m) return { name: 'explore', title: titleFromSlug(m[1]) };
   return { name: 'catalog' };
 }
 
 export function href(route: Route): string {
   switch (route.name) {
     case 'catalog':
-      return '#/';
+      return '#catalog';
     case 'data':
-      return '#/data';
-    case 'explore':
-      return `#/explore/${encodeURIComponent(route.title)}`;
+      return '#data';
+    case 'explore': {
+      const s = slug(route.title) || 'game';
+      titles.set(s, route.title);
+      return `#find-${s}`;
+    }
     case 'game':
-      return `#/game/${encodeURIComponent(route.id)}${route.tab ? `/${encodeURIComponent(route.tab)}` : ''}`;
+      return `#game-${slug(route.id) || route.id}${route.tab ? `--${route.tab}` : ''}`;
   }
 }
 

@@ -6,11 +6,22 @@ import { filterGames, parseQuery, sortGames, type SortKey } from '../lib/search'
 import { searchGames, type DiscoverHit } from '../data/discover';
 import { href } from '../lib/router';
 import { useAppState } from '../state/AppStateProvider';
-import { BookmarkIcon, CompassIcon, ExternalIcon, Kbd, SafeImage, ScoreRing, SearchIcon, TierBadge, XIcon, cx } from '../components/ui';
+import { BookmarkIcon, CompassIcon, ExternalIcon, Kbd, SafeImage, ScoreRing, SearchIcon, SparkIcon, TierBadge, XIcon, cx } from '../components/ui';
 
 const LONGEVITY_LABEL = { 'play-once': 'Play once & beat', replayable: 'Replayable', forever: 'Forever game' } as const;
 
-export function CatalogView({ games, onOpen, onExplore }: { games: GameRecord[]; onOpen: (id: string) => void; onExplore: (title: string) => void }) {
+export function CatalogView({
+  games,
+  onOpen,
+  onExplore,
+  aiMode = false,
+}: {
+  games: GameRecord[];
+  onOpen: (id: string) => void;
+  onExplore: (title: string) => void;
+  /** Inside Claude: unknown games are written by Claude instead of looked up on Wikipedia. */
+  aiMode?: boolean;
+}) {
   const { state, update } = useAppState();
   const [query, setQuery] = useState(() => sessionStorage.getItem('gh_q') ?? '');
   const [tiers, setTiers] = useState<DeckTier[]>([]);
@@ -30,7 +41,7 @@ export function CatalogView({ games, onOpen, onExplore }: { games: GameRecord[];
 
   // Live "any game" lookup for the free-text part of the query.
   const discoverText = useMemo(() => parseQuery(query).text.join(' '), [query]);
-  const discover = useDiscover(discoverText);
+  const discover = useDiscover(aiMode ? '' : discoverText);
   const curatedTitles = useMemo(() => new Map(games.map((g) => [g.title.toLowerCase(), g.id])), [games]);
   const extraHits = discover.hits.filter((h) => !curatedTitles.has(h.title.toLowerCase()));
 
@@ -66,6 +77,8 @@ export function CatalogView({ games, onOpen, onExplore }: { games: GameRecord[];
       setActive((a) => Math.max(-1, a - 1));
     } else if (e.key === 'Enter' && results.length) {
       onOpen(results[Math.max(0, active)].id);
+    } else if (e.key === 'Enter' && aiMode && discoverText.length >= 2) {
+      onExplore(discoverText);
     } else if (e.key === 'Enter' && extraHits.length) {
       onExplore(extraHits[0].title);
     }
@@ -204,7 +217,7 @@ export function CatalogView({ games, onOpen, onExplore }: { games: GameRecord[];
       {/* Grid */}
       {results.length === 0 ? (
         discoverText.length >= 2 ? (
-          <p className="mb-2 text-sm text-zinc-500">No curated games match. Showing every game found on Wikipedia below.</p>
+          <p className="mb-2 text-sm text-zinc-500">{aiMode ? 'No game in the hub matches yet. Claude can write one up for you below.' : 'No curated games match. Showing every game found on Wikipedia below.'}</p>
         ) : (
           <div className="card grid place-items-center p-12 text-center">
             <p className="text-lg font-semibold">No games match.</p>
@@ -219,7 +232,31 @@ export function CatalogView({ games, onOpen, onExplore }: { games: GameRecord[];
         </div>
       )}
 
-      {discoverText.length >= 2 && (
+      {aiMode && discoverText.length >= 2 && !results.some((g) => g.title.toLowerCase() === discoverText.toLowerCase()) && (
+        <section className="mt-8 animate-fade-in" aria-live="polite">
+          <a
+            href={href({ name: 'explore', title: discoverText })}
+            className="card group flex flex-wrap items-center justify-between gap-4 border-violet-400/40 bg-gradient-to-r from-violet-500/10 to-fuchsia-500/10 p-5 transition hover:-translate-y-0.5 hover:border-violet-400"
+          >
+            <span className="min-w-0">
+              <span className="label mb-1 flex items-center gap-1.5">
+                <SparkIcon className="h-3.5 w-3.5" /> Any game · written by Claude
+              </span>
+              <span className="block text-lg font-semibold tracking-tight group-hover:text-violet-700 dark:group-hover:text-violet-300">
+                Get the full profile for “{discoverText}”
+              </span>
+              <span className="block text-sm text-zinc-600 dark:text-zinc-400">
+                All 10 sections: critic scores, community, loops, world, progression, playtime, Steam Deck LCD and more. Saved to the hub once it’s written.
+              </span>
+            </span>
+            <span className="btn shrink-0">
+              Open <Kbd>Enter</Kbd>
+            </span>
+          </a>
+        </section>
+      )}
+
+      {!aiMode && discoverText.length >= 2 && (
         <section className="mt-10 animate-fade-in" aria-live="polite">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
             <div>
@@ -316,6 +353,11 @@ function GameCard({ game: g, active, saved, onFocus }: { game: GameRecord; activ
         <div className="absolute left-3 top-3">
           <TierBadge tier={g.steamDeck.tier} compact />
         </div>
+        {g.verification.status === 'ai-generated' && (
+          <span className="absolute bottom-2 left-3 inline-flex items-center gap-1 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold text-violet-200" title="Written by Claude">
+            <SparkIcon className="h-3 w-3" /> AI
+          </span>
+        )}
         {saved && (
           <span className="absolute right-3 top-3 rounded-md bg-black/50 p-1 text-amber-300" title="Saved">
             <BookmarkIcon className="h-3.5 w-3.5 fill-current" />

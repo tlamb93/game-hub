@@ -8,6 +8,9 @@ import { CatalogView } from './views/CatalogView';
 import { GameDetailView, TABS } from './views/GameDetailView';
 import { DataView } from './views/DataView';
 import { ExploreGameView } from './views/ExploreGameView';
+import { AiGenerateView } from './views/AiGenerateView';
+import { aiIdFor, deleteAiGame, loadAiGames, saveAiGame } from './data/aiGames';
+import { inClaude } from './lib/claude';
 import { AlertIcon, DatabaseIcon, GridIcon, MoonIcon, SunIcon, XIcon, cx } from './components/ui';
 
 type Load = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; games: GameRecord[]; disclaimer: string };
@@ -25,7 +28,29 @@ export default function App() {
   }, []);
   useEffect(fetchData, [fetchData]);
 
-  const games = data.status === 'ready' ? data.games : [];
+  // Inside Claude, games Claude has written are kept in the artifact's database.
+  const aiMode = useMemo(() => inClaude(), []);
+  const [aiGames, setAiGames] = useState<GameRecord[]>([]);
+  const [rewrite, setRewrite] = useState<string | null>(null);
+  useEffect(() => {
+    loadAiGames().then(setAiGames).catch(() => {});
+  }, []);
+
+  const curated = data.status === 'ready' ? data.games : [];
+  const games = useMemo(() => {
+    const ids = new Set(curated.map((g) => g.id));
+    return [...curated, ...aiGames.filter((g) => !ids.has(g.id))];
+  }, [curated, aiGames]);
+
+  const onGenerated = useCallback(
+    (g: GameRecord) => {
+      setAiGames((list) => [...list.filter((x) => x.id !== g.id), g]);
+      setRewrite(null);
+      saveAiGame(g);
+      navigate({ name: 'game', id: g.id, tab: null }, { replace: true });
+    },
+    [navigate],
+  );
   const ordered = useMemo(() => sortGames(games, state.preferences.sort as SortKey), [games, state.preferences.sort]);
 
   const theme = state.preferences.theme;
@@ -68,12 +93,32 @@ export default function App() {
           onTab={(t) => navigate({ name: 'game', id: route.id, tab: t === TABS[0].id ? null : t }, { replace: true })}
           onBack={() => navigate({ name: 'catalog' })}
           neighbours={{ prev: ordered[i - 1], next: ordered[i + 1] }}
+          ai={
+            aiMode && ordered[i].verification.status === 'ai-generated'
+              ? {
+                  onRegenerate: () => {
+                    setRewrite(ordered[i].title);
+                    navigate({ name: 'explore', title: ordered[i].title });
+                  },
+                  onRemove: () => {
+                    const id = ordered[i].id;
+                    setAiGames((list) => list.filter((x) => x.id !== id));
+                    deleteAiGame(id);
+                    navigate({ name: 'catalog' });
+                  },
+                }
+              : undefined
+          }
         />
       );
   } else if (route.name === 'explore') {
-    body = <ExploreGameView title={route.title} onBack={() => navigate({ name: 'catalog' })} />;
+    const known = games.find((g) => g.id === aiIdFor(route.title) || g.title.toLowerCase() === route.title.toLowerCase());
+    if (known && rewrite !== route.title)
+      body = <GameDetailView key={known.id} game={known} tab={null} onTab={(t) => navigate({ name: 'game', id: known.id, tab: t === TABS[0].id ? null : t }, { replace: true })} onBack={() => navigate({ name: 'catalog' })} neighbours={{}} />;
+    else if (aiMode) body = <AiGenerateView key={route.title} title={route.title} onDone={onGenerated} onBack={() => navigate({ name: 'catalog' })} />;
+    else body = <ExploreGameView title={route.title} onBack={() => navigate({ name: 'catalog' })} />;
   } else if (route.name === 'data') body = <DataView games={games} disclaimer={data.disclaimer} />;
-  else body = <CatalogView games={games} onOpen={(id) => navigate({ name: 'game', id, tab: null })} onExplore={(title) => navigate({ name: 'explore', title })} />;
+  else body = <CatalogView games={games} onOpen={(id) => navigate({ name: 'game', id, tab: null })} onExplore={(title) => navigate({ name: 'explore', title })} aiMode={aiMode} />;
 
   const navItem = (name: 'catalog' | 'data', label: string, Icon: typeof GridIcon) => {
     const on = route.name === name || (name === 'catalog' && (route.name === 'game' || route.name === 'explore'));
@@ -95,7 +140,7 @@ export default function App() {
       </a>
       <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-zinc-50/80 backdrop-blur-md dark:border-white/[0.06] dark:bg-[#0b0b12]/80">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4">
-          <a href="#/" className="flex items-center gap-2 font-bold tracking-tight">
+          <a href="#catalog" className="flex items-center gap-2 font-bold tracking-tight">
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-7 w-7" /> Game Hub
           </a>
           <nav className="flex items-center gap-1" aria-label="Main">
@@ -133,7 +178,9 @@ export default function App() {
 
       <footer className="mx-auto max-w-7xl px-4 pb-10 pt-4 text-xs text-zinc-500">
         <p>
-          Static, zero-backend build. Data is sample-grade and labelled per record. Not affiliated with Valve, Metacritic, OpenCritic or any outlet. Your data never leaves this browser.
+          {aiMode
+            ? 'Built-in records are sample-grade; games Claude writes are labelled AI-generated and dated. Not affiliated with Valve, Metacritic, OpenCritic or any outlet. Your saved lists and notes stay in this browser.'
+            : 'Static, zero-backend build. Data is sample-grade and labelled per record. Not affiliated with Valve, Metacritic, OpenCritic or any outlet. Your data never leaves this browser.'}
         </p>
       </footer>
     </div>

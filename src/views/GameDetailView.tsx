@@ -20,6 +20,9 @@ import {
   Section,
   TierBadge,
   VerificationBadge,
+  RefreshIcon,
+  SparkIcon,
+  TrashIcon,
   XIcon,
   assetUrl,
   cx,
@@ -52,12 +55,15 @@ export function GameDetailView({
   onTab,
   onBack,
   neighbours,
+  ai,
 }: {
   game: GameRecord;
   tab: string | null;
   onTab: (t: TabId) => void;
   onBack: () => void;
   neighbours: { prev?: GameRecord; next?: GameRecord };
+  /** Actions for records written by Claude. */
+  ai?: { onRegenerate: () => void; onRemove: () => void };
 }) {
   const active: TabId = (TABS.find((t) => t.id === tab)?.id ?? 'critics') as TabId;
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -161,6 +167,8 @@ export function GameDetailView({
           </div>
         </div>
       </div>
+
+      {g.verification.status === 'ai-generated' && <AiPanel g={g} ai={ai} />}
 
       {/* Tabs */}
       <div className="sticky top-[57px] z-20 -mx-4 mb-6 border-b border-zinc-200 bg-zinc-50/85 px-4 backdrop-blur-md sm:mx-0 sm:rounded-xl sm:border dark:border-white/10 dark:bg-[#0b0b12]/85">
@@ -894,7 +902,9 @@ function MediaTab({ g }: { g: GameRecord }) {
         ))}
       </div>
       <p className="mt-4 text-xs text-zinc-500">
-        Local assets live in <code>public/media/{g.id}/</code>. Remote images fall back to local art, then to a palette gradient, if they fail to load.
+        {g.verification.status === 'ai-generated'
+          ? 'Profiles written by Claude come with generated cover art. Real screenshots are on the game’s store page.'
+          : <>Local assets live in <code>public/media/{g.id}/</code>. Remote images fall back to local art, then to a palette gradient, if they fail to load.</>}
       </p>
       {open !== null && (
         <div data-lightbox className="fixed inset-0 z-50 grid animate-fade-in place-items-center bg-black/85 p-4 backdrop-blur" onClick={() => setOpen(null)} role="dialog" aria-modal aria-label={items[open].caption}>
@@ -916,4 +926,63 @@ function MediaTab({ g }: { g: GameRecord }) {
       )}
     </Section>
   );
+}
+
+// ======================================================================= AI notice
+
+function AiPanel({ g, ai }: { g: GameRecord; ai?: { onRegenerate: () => void; onRemove: () => void } }) {
+  const [confirm, setConfirm] = useState(false);
+  const sources = g.sources ?? [];
+  return (
+    <aside className="mb-6 rounded-2xl border border-violet-400/40 bg-violet-500/[0.07] p-4 text-sm" aria-label="About this profile">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="flex max-w-3xl items-start gap-2">
+          <SparkIcon className="mt-0.5 h-4 w-4 shrink-0 text-violet-500" />
+          <span>
+            <b>Written by Claude</b> on {g.verification.checkedOn}. {sources.length ? `It checked ${sources.length} web source${sources.length > 1 ? 's' : ''} (listed below).` : 'It wrote this from its own knowledge.'} Scores,
+            Deck ratings and Proton advice can be wrong or out of date: follow the links before you rely on them.
+          </span>
+        </p>
+        {ai && (
+          <div className="flex shrink-0 gap-2">
+            <button className="btn-ghost inline-flex items-center gap-1.5" onClick={ai.onRegenerate} title="Ask Claude to write this profile again">
+              <RefreshIcon className="h-4 w-4" /> Rewrite
+            </button>
+            {confirm ? (
+              <button className="btn-ghost inline-flex items-center gap-1.5 text-red-600" onClick={ai.onRemove}>
+                <TrashIcon className="h-4 w-4" /> Confirm remove
+              </button>
+            ) : (
+              <button className="btn-ghost inline-flex items-center gap-1.5" onClick={() => setConfirm(true)} title="Remove this game from the hub">
+                <TrashIcon className="h-4 w-4" /> Remove
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {sources.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-xs font-semibold text-violet-700 dark:text-violet-300">Sources Claude used</summary>
+          <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+            {sources.map((s) => (
+              <li key={s.url} className="truncate">
+                <a className="text-violet-700 hover:underline dark:text-violet-300" href={s.url} target="_blank" rel="noreferrer">
+                  {s.title}
+                </a>{' '}
+                <span className="text-xs text-zinc-500">{safeHost(s.url)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </aside>
+  );
+}
+
+function safeHost(u: string): string {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
 }

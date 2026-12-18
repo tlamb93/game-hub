@@ -7,7 +7,7 @@
 export const GAME_DATA_SCHEMA = 1;
 
 /** How much of a record has been checked against primary sources. */
-export type VerificationStatus = 'verified' | 'partially-verified' | 'unverified-sample';
+export type VerificationStatus = 'verified' | 'partially-verified' | 'unverified-sample' | 'ai-generated';
 
 export interface SourceVerification {
   status: VerificationStatus;
@@ -216,6 +216,8 @@ export interface GameRecord {
   playtime: Playtime;
   steamDeck: SteamDeckSection;
   media: MediaItem[];
+  /** Web pages Claude cited when it wrote an AI-generated record. */
+  sources?: { url: string; title: string }[];
 }
 
 export interface GameDataFile {
