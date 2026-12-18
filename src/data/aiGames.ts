@@ -26,45 +26,160 @@ export function aiIdFor(title: string): string {
 
 // ---------------------------------------------------------------- prompt
 
-export function buildPrompt(title: string, today: string, webSearch: boolean): string {
-  return `You are writing a data record for "Game Hub", a reference site about video games.
+export function buildResearchPrompt(title: string, today: string): string {
+  return `Research the video game "${title}" on the web. Today is ${today}.
 
-Write a complete, accurate record for the video game titled: "${title}"
+Reply with plain-text research notes (NOT JSON), short lines under these headings:
+- Identity: official title, developer, publisher, original release year, Steam app id if on Steam, platforms.
+- Critic scores: OpenCritic and Metacritic scores, and 2 to 4 major outlet reviews (IGN, GameSpot, PC Gamer, Eurogamer...) with the exact score as published, its scale, and the review URL.
+- Players: the Steam user review summary label and the main praise and complaints; the tone on Reddit, how opinion changed over time, controversies.
+- Gameplay: core loops, structure (open world or not), side activities, progression system, comparable games.
+- Playtime: HowLongToBeat main story, completionist and long-tail hours.
+- Steam Deck: Valve's Deck Verified status; how it runs on the original LCD Steam Deck (fps, settings, battery life, issues); the recommended Proton version or native Linux build, with how recent that advice is.
 
-${webSearch ? 'Search the web to check facts that change over time: critic scores and their review URLs, Steam Deck compatibility, the recommended Proton version, recent patches, and playtime figures.' : 'Answer from your own knowledge.'}
-Today's date is ${today}.
+If "${title}" is not a real video game, reply with exactly: NOT A GAME: <one sentence why>.`;
+}
 
-The record must follow this TypeScript model (comments explain each field):
+const PART_FIELDS = {
+  a: 'id, title, developer, publisher, releaseYear, steamAppId, palette, summary, critics, community, gameplay, classification',
+  b: 'world, sideActivities, progression, playtime, steamDeck',
+} as const;
+
+export function buildSectionPrompt(title: string, today: string, part: 'a' | 'b', notes: string): string {
+  return `You are writing part of a data record for "Game Hub", a reference site about video games.
+The game: "${title}". Today's date is ${today}.
+
+${notes ? `Research notes gathered from the web just now (prefer these facts over memory):\n"""\n${notes.slice(0, 20000)}\n"""\n` : 'Answer from your own knowledge.'}
+The full record follows this TypeScript model (comments explain each field):
 
 \`\`\`ts
 ${typesSource}
 \`\`\`
 
+Write ONLY these fields of GameRecord: ${PART_FIELDS[part]}.
+Reply with ONE JSON object holding exactly those fields, nothing else: no prose, no code fences, no comments. Escape any double quote inside a string as \\".
+If "${title}" is not a real video game, reply {"error": "<one sentence why>"} instead.
+
 Rules:
-- Reply with ONE JSON object only, no prose and no code fences, shaped as:
-  {"game": <GameRecord>, "sources": [{"url": "https://...", "title": "..."}]}
-- If "${title}" is not a real video game you know, reply {"error": "<one sentence why>"} instead.
-- Use the game's real official title in "title". "id" is its lowercase hyphenated slug.
-- Omit "media", "verification" and "dataAsOf": the site fills them in.
-- critics: 3 to 6 real outlets (prefer OpenCritic, Metacritic, IGN, GameSpot, PC Gamer, Eurogamer) with the scores they actually published on their own scale. Each "url" must be https: the review itself when you know it ("linkKind": "review"), otherwise the outlet's page for the game ("hub") or a search URL ("search"). Never invent a score; leave an outlet out instead.
-- community: one paragraph each for Reddit and Steam describing what players praise and criticise, how opinion moved over time, and notable controversies. NO numbers, percentages or scores in these paragraphs.
+${
+  part === 'a'
+    ? `- "title" is the game's real official title; "id" its lowercase hyphenated slug.
+- critics: 3 to 6 real outlets (prefer OpenCritic, Metacritic, IGN, GameSpot, PC Gamer, Eurogamer) with the scores they actually published, on their own scale. Each "url" must be https: the review itself when known ("linkKind": "review"), otherwise the outlet's page for the game ("hub") or a search URL ("search"). Never invent a score; leave an outlet out instead.
+- community: one paragraph each for Reddit and Steam on what players praise and criticise, how opinion moved over time, notable controversies. NO numbers, percentages or scores in these paragraphs.
 - gameplay.loops: 2 to 4 core loops, each with 2 to 3 comparable games and why.
 - classification: 2 to 4 genres, 5 to 10 lowercase tags, 2 to 4 words per descriptor facet.
-- world, sideActivities, progression and playtime: be specific to this game. Choose progression.kind "roguelike"/"roguelite" only for run-based games with meta-progression.
-- steamDeck: judge the ORIGINAL Steam Deck LCD model only (1280x800, 7"), never the OLED. Give honest 0 to 100 sub-metrics. "valveBadge" is Valve's current rating; set "overridesValve" true with a reason when your tier disagrees with it. Give concrete pros, cons and workarounds (settings, frame-rate caps, launch options). proton.asOf is the date your Proton advice reflects.
-- If the game is not on Steam or Linux, still fill steamDeck with your best assessment and say so in cons.
-- palette: two hex colours (#rrggbb) that match the game's art.
-- sources: the pages you relied on${webSearch ? ' (from your web search)' : ' (may be empty)'}.`;
+- palette: two hex colours (#rrggbb) matching the game's art.`
+    : `- world, sideActivities, progression and playtime: specific to this game. Use progression.kind "roguelike"/"roguelite" only for run-based games with meta-progression.
+- steamDeck: the ORIGINAL Steam Deck LCD only (1280x800, 7 inch), never the OLED. Honest 0 to 100 sub-metrics. "valveBadge" is Valve's current rating; set "overridesValve" true with a reason when your tier disagrees. Concrete pros, cons and workarounds (settings, frame caps, launch options). proton.asOf is the date your Proton advice reflects (YYYY-MM-DD). If the game is not on Steam or Linux, give your best assessment and say so in cons.`
+}`;
 }
 
 // ---------------------------------------------------------------- parsing & repair
 
+/**
+ * Pull one JSON object out of a model reply, repairing the usual slips: code fences, prose
+ * around it, citation tags, raw newlines inside strings, unescaped inner quotes, comments,
+ * trailing commas, and a reply cut off before its closing brackets.
+ */
 export function extractJson(text: string): unknown {
-  const t = text.replace(/```(?:json)?/gi, '');
-  const a = t.indexOf('{');
-  const b = t.lastIndexOf('}');
-  if (a < 0 || b <= a) throw new Error('Claude did not return JSON.');
-  return JSON.parse(t.slice(a, b + 1));
+  const cleaned = text.replace(/<\/?(?:cite|antml:cite)[^>]*>/gi, '').replace(/^\uFEFF/, '').trim();
+  const candidates: string[] = [cleaned];
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(cleaned);
+  if (fence) candidates.push(fence[1]);
+  const a = cleaned.indexOf('{');
+  const b = cleaned.lastIndexOf('}');
+  if (a >= 0) candidates.push(b > a ? cleaned.slice(a, b + 1) : cleaned.slice(a));
+  if (a >= 0) candidates.push(cleaned.slice(a)); // cut-off reply: no closing brace at all
+  for (const c of candidates) {
+    for (const attempt of [c, () => repairJson(c)]) {
+      try {
+        const v = JSON.parse(typeof attempt === 'string' ? attempt : attempt());
+        if (v && typeof v === 'object') return v;
+      } catch {
+        /* next */
+      }
+    }
+  }
+  throw new Error('Claude did not return JSON.');
+}
+
+const VALUE_START = /^\s*(?:"|\{|\[|-?\d|true\b|false\b|null\b)/;
+
+function skipBlank(src: string, j: number): number {
+  for (;;) {
+    while (j < src.length && /\s/.test(src[j])) j++;
+    if (src.startsWith('//', j)) {
+      while (j < src.length && src[j] !== '\n') j++;
+    } else if (src.startsWith('/*', j)) {
+      const end = src.indexOf('*/', j + 2);
+      j = end < 0 ? src.length : end + 2;
+    } else return j;
+  }
+}
+
+function closesString(src: string, i: number): boolean {
+  const j = skipBlank(src, i + 1);
+  const n = src[j];
+  if (n === undefined || n === '}' || n === ']') return true;
+  if (n !== ':' && n !== ',') return false;
+  const k = skipBlank(src, j + 1);
+  const rest = src.slice(k, k + 8);
+  return k >= src.length || VALUE_START.test(rest) || (n === ',' && /^[}\]]/.test(rest));
+}
+
+/** Best-effort JSON repair with a small scanner that knows when it is inside a string. */
+export function repairJson(src: string): string {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  const stack: string[] = [];
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inStr) {
+      if (esc) {
+        out += ch;
+        esc = false;
+      } else if (ch === '\\') {
+        out += ch;
+        esc = true;
+      } else if (ch === '"') {
+        // A real closing quote is followed by } ] or end, or by , / : and then the start of a value.
+        // Anything else (the "Ghost", fights...) is a quote inside the text.
+        if (closesString(src, i)) {
+          out += ch;
+          inStr = false;
+        } else out += '\\"';
+      } else if (ch === '\n') out += '\\n';
+      else if (ch === '\r') continue;
+      else if (ch === '\t') out += '\\t';
+      else if (ch < ' ') continue;
+      else out += ch;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+    } else if (ch === '/' && src[i + 1] === '/') {
+      while (i < src.length && src[i] !== '\n') i++;
+    } else if (ch === '/' && src[i + 1] === '*') {
+      const end = src.indexOf('*/', i + 2);
+      i = end < 0 ? src.length : end + 1;
+    } else if (ch === ',') {
+      const n = src[skipBlank(src, i + 1)] ?? "";
+      if (n !== '}' && n !== ']' && n !== '') out += ch;
+    } else if (ch === '{' || ch === '[') {
+      stack.push(ch === '{' ? '}' : ']');
+      out += ch;
+    } else if (ch === '}' || ch === ']') {
+      if (stack.length && stack[stack.length - 1] === ch) stack.pop();
+      out += ch;
+    } else out += ch;
+  }
+  // Close whatever a cut-off reply left open.
+  if (inStr) out += '"';
+  out = out.replace(/[,:]\s*$/, '');
+  while (stack.length) out += stack.pop();
+  return out;
 }
 
 const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : d);
@@ -364,15 +479,23 @@ export async function aiAvailability(): Promise<AiAvailability> {
   return (await getSample()) ? 'available' : 'unavailable';
 }
 
+export type GenPhase = 'research' | 'writing';
+
 export interface GenerateOptions {
-  onProgress?: (chars: number) => void;
+  /** chars: text written so far in the current phase. */
+  onProgress?: (chars: number, phase?: GenPhase) => void;
   signal?: AbortSignal;
   sample?: SampleFn | null;
   today?: string;
 }
 
 export class AiError extends Error {
-  constructor(message: string, public readonly code?: string) {
+  constructor(
+    message: string,
+    public readonly code?: string,
+    /** Raw reply, for "show details" when something goes wrong. */
+    public readonly raw?: string,
+  ) {
     super(message);
     this.name = 'AiError';
   }
@@ -389,6 +512,41 @@ export function generateAiGame(title: string, opts: GenerateOptions = {}): Promi
   return p;
 }
 
+export function toAiError(e: unknown): AiError {
+  if (e instanceof AiError) return e;
+  const err = e as { code?: string; message?: string; text?: string };
+  if (err?.code === 'not_granted') return new AiError('Permission to ask Claude was not given.', 'not_granted');
+  if (err?.code === 'rate_limited') return new AiError('Claude is rate-limited for you right now. Wait a few minutes and try again.', 'rate_limited');
+  if (err?.code === 'cancelled' || (e as Error)?.name === 'AbortError') return new AiError('Cancelled.', 'cancelled');
+  if (err?.code === 'refused') return new AiError('Claude declined to write this one.', 'refused');
+  return new AiError(err?.message || 'Claude couldn’t answer.', err?.code, err?.text);
+}
+
+/** Ask for one JSON object: the platform's JSON mode when available, our tolerant parser either way. */
+async function askJson(sample: SampleFn, prompt: string, opts: { signal?: AbortSignal; onText?: (t: string) => void }): Promise<Record<string, unknown>> {
+  const o = { modelTier: 'default' as const, signal: opts.signal, onText: opts.onText ? ({ text }: { text: string }) => opts.onText!(text) : undefined };
+  let raw = '';
+  try {
+    if (sample.json) {
+      const v = await sample.json(prompt, o);
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
+      raw = JSON.stringify(v);
+    } else {
+      const res = await sample(prompt, o);
+      raw = res.text;
+    }
+  } catch (e) {
+    const err = e as { code?: string; text?: string };
+    if (err?.code !== 'invalid_json' || !err.text) throw toAiError(e);
+    raw = err.text; // the platform couldn't parse it; our repairer often can
+  }
+  try {
+    return extractJson(raw) as Record<string, unknown>;
+  } catch {
+    throw new AiError('Claude’s answer wasn’t valid JSON. Try again.', 'bad_json', raw);
+  }
+}
+
 async function run(title: string, opts: GenerateOptions): Promise<CoerceResult> {
   const sample = opts.sample !== undefined ? opts.sample : await getSample();
   if (!sample) throw new AiError('Claude isn’t available here. Open Game Hub inside Claude to generate profiles.', 'unavailable');
@@ -399,30 +557,46 @@ async function run(title: string, opts: GenerateOptions): Promise<CoerceResult> 
   } catch {
     webSearch = false;
   }
-  let res;
-  try {
-    res = await sample(buildPrompt(title, today, webSearch), {
-      webSearch,
-      modelTier: 'default',
-      signal: opts.signal,
-      onText: opts.onProgress ? ({ text }) => opts.onProgress!(text.length) : undefined,
-    });
-  } catch (e) {
-    const err = e as { code?: string; message?: string };
-    if (err?.code === 'not_granted') throw new AiError('Permission to ask Claude was not given.', 'not_granted');
-    if (err?.code === 'rate_limited') throw new AiError('Claude is rate-limited for you right now. Wait a few minutes and try again.', 'rate_limited');
-    if ((e as Error)?.name === 'AbortError') throw new AiError('Cancelled.', 'aborted');
-    throw new AiError(err?.message || 'Claude couldn’t answer.', err?.code);
+
+  // 1. Research on the web, as plain notes (citations can't break anything here).
+  let notes = '';
+  let sources: { url: string; title: string }[] = [];
+  if (webSearch) {
+    opts.onProgress?.(0, 'research');
+    try {
+      const res = await sample(buildResearchPrompt(title, today), {
+        webSearch: true,
+        modelTier: 'default',
+        signal: opts.signal,
+        onText: opts.onProgress ? ({ text }) => opts.onProgress!(text.length, 'research') : undefined,
+      });
+      notes = res.text.replace(/<\/?(?:cite|antml:cite)[^>]*>/gi, '');
+      sources = res.sources ?? [];
+    } catch (e) {
+      const err = toAiError(e);
+      if (['not_granted', 'cancelled', 'rate_limited'].includes(err.code ?? '')) throw err;
+      notes = ''; // research failed: write from memory instead
+    }
+    const nag = /^\s*NOT A GAME:\s*(.*)/i.exec(notes);
+    if (nag) throw new AiError(nag[1] || `“${title}” doesn’t look like a video game.`, 'not_a_game');
   }
-  if (res.truncated) throw new AiError('Claude’s answer was cut off before it finished. Try again.', 'truncated');
-  let parsed: unknown;
+
+  // 2. Write the two halves of the record in parallel.
+  opts.onProgress?.(0, 'writing');
+  const lens = [0, 0];
+  const progress = (i: number) => (t: string) => {
+    lens[i] = t.length;
+    opts.onProgress?.(lens[0] + lens[1], 'writing');
+  };
+  const [a, b] = await Promise.all([
+    askJson(sample, buildSectionPrompt(title, today, 'a', notes), { signal: opts.signal, onText: progress(0) }),
+    askJson(sample, buildSectionPrompt(title, today, 'b', notes), { signal: opts.signal, onText: progress(1) }),
+  ]);
+  if (typeof a.error === 'string' && !a.title) throw new AiError(a.error, 'not_a_game');
+  const merged = { ...(a.game && typeof a.game === 'object' ? a.game : a), ...(b.game && typeof b.game === 'object' ? b.game : b) } as Record<string, unknown>;
+  delete merged.error;
   try {
-    parsed = extractJson(res.text);
-  } catch {
-    throw new AiError('Claude’s answer wasn’t valid JSON. Try again.', 'bad_json');
-  }
-  try {
-    return coerceAiRecord(parsed, title, today, res.sources ?? []);
+    return coerceAiRecord({ game: merged, sources: a.sources ?? [] }, title, today, sources);
   } catch (e) {
     throw new AiError((e as Error).message, 'not_a_game');
   }

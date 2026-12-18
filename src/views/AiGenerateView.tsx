@@ -1,26 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameRecord } from '../data/types';
-import { AiError, generateAiGame } from '../data/aiGames';
+import { AiError, generateAiGame, type GenPhase } from '../data/aiGames';
 import { AlertIcon, ArrowLeftIcon, SparkIcon } from '../components/ui';
 
 const STEPS = [
-  'Checking critic scores and review links',
-  'Reading what Reddit and Steam players say',
-  'Mapping the core gameplay loops',
-  'Working out world structure and side activities',
-  'Judging progression and playtime',
-  'Testing it against the Steam Deck LCD',
-  'Putting the record together',
+  'Researching reviews, player opinion and Deck reports on the web',
+  'Writing critic scores, community and gameplay loops',
+  'Writing world, side activities, progression and playtime',
+  'Rating it on the Steam Deck LCD',
+  'Checking and saving the profile',
 ];
 
-type St = { s: 'running'; chars: number } | { s: 'error'; message: string; code?: string };
+type St = { s: 'running'; chars: number; phase: GenPhase } | { s: 'error'; message: string; code?: string; raw?: string };
 
 /**
  * Shown when a game isn't in the hub yet. Asks Claude (through the artifact runtime) to write
  * the full 10-section record, then hands it back to App to save and display.
  */
 export function AiGenerateView({ title, onDone, onBack }: { title: string; onDone: (g: GameRecord) => void; onBack: () => void }) {
-  const [st, setSt] = useState<St>({ s: 'running', chars: 0 });
+  const [st, setSt] = useState<St>({ s: 'running', chars: 0, phase: 'research' });
   const [elapsed, setElapsed] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const done = useRef(onDone);
@@ -29,13 +27,13 @@ export function AiGenerateView({ title, onDone, onBack }: { title: string; onDon
   useEffect(() => {
     let live = true;
     const ctl = new AbortController();
-    setSt({ s: 'running', chars: 0 });
+    setSt({ s: 'running', chars: 0, phase: 'research' });
     setElapsed(0);
     const t0 = Date.now();
     const timer = setInterval(() => live && setElapsed(Math.round((Date.now() - t0) / 1000)), 1000);
-    generateAiGame(title, { signal: ctl.signal, onProgress: (chars) => live && setSt({ s: 'running', chars }) })
+    generateAiGame(title, { signal: ctl.signal, onProgress: (chars, phase = 'writing') => live && setSt({ s: 'running', chars, phase }) })
       .then((r) => live && done.current(r.game))
-      .catch((e: AiError) => live && setSt({ s: 'error', message: e.message, code: e.code }))
+      .catch((e: AiError) => live && setSt({ s: 'error', message: e.message, code: e.code, raw: e.raw }))
       .finally(() => clearInterval(timer));
     return () => {
       live = false;
@@ -43,7 +41,8 @@ export function AiGenerateView({ title, onDone, onBack }: { title: string; onDon
     };
   }, [title, attempt]);
 
-  const step = st.s === 'running' ? Math.min(STEPS.length - 1, st.chars > 0 ? 3 + Math.floor(st.chars / 2500) : Math.floor(elapsed / 6)) : 0;
+  // Research is step 0; writing moves through steps 1–3 as text arrives (two halves stream at once).
+  const step = st.s !== 'running' ? 0 : st.phase === 'research' ? 0 : Math.min(STEPS.length - 1, 1 + Math.floor(st.chars / 3500));
 
   return (
     <div className="mx-auto max-w-2xl animate-fade-in">
@@ -73,7 +72,7 @@ export function AiGenerateView({ title, onDone, onBack }: { title: string; onDon
               <div className="h-full rounded-full bg-violet-500 transition-all duration-700" style={{ width: `${Math.min(96, 6 + (step / (STEPS.length - 1)) * 90)}%` }} />
             </div>
             <p className="mt-3 text-xs text-zinc-500">
-              {elapsed}s{st.chars > 0 ? ` · ${(st.chars / 1024).toFixed(1)} KB written` : ' · researching'} · usually 30 to 90 seconds
+              {elapsed}s · {st.phase === 'research' ? (st.chars > 0 ? `${(st.chars / 1024).toFixed(1)} KB of notes` : 'searching the web') : st.chars > 0 ? `${(st.chars / 1024).toFixed(1)} KB written` : 'thinking'} · usually 1 to 3 minutes
             </p>
           </div>
         ) : (
@@ -96,6 +95,12 @@ export function AiGenerateView({ title, onDone, onBack }: { title: string; onDon
               </button>
             </div>
             {st.code === 'not_a_game' && <p className="mt-3 text-xs text-zinc-500">Check the spelling, or search for the game’s full official title.</p>}
+            {st.raw && (
+              <details className="mt-4 text-xs text-zinc-500">
+                <summary className="cursor-pointer">Details: Claude’s raw reply</summary>
+                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-zinc-100 p-3 dark:bg-white/5">{st.raw.slice(0, 6000)}</pre>
+              </details>
+            )}
           </div>
         )}
       </div>

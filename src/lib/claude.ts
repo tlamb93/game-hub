@@ -22,7 +22,9 @@ export interface SampleOptions {
 
 export interface SampleFn {
   (input: string, opts?: SampleOptions): Promise<SampleResult>;
-  limits?: () => Promise<{ webSearch?: boolean; images?: boolean }>;
+  /** Same call, reply parsed as JSON by the platform. Rejects {code: 'invalid_json', text}. */
+  json?: <T = unknown>(input: string, opts?: SampleOptions) => Promise<T>;
+  limits?: () => Promise<{ webSearch?: boolean; images?: unknown }>;
 }
 
 export interface DbSnapshot {

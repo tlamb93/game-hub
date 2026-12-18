@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AI_CACHE_KEY, buildPrompt, coerceAiRecord, extractJson, generateAiGame, loadAiGames, saveAiGame, stripScores } from '../src/data/aiGames';
+import { AI_CACHE_KEY, buildResearchPrompt, buildSectionPrompt, coerceAiRecord, extractJson, generateAiGame, loadAiGames, repairJson, saveAiGame, stripScores } from '../src/data/aiGames';
 import { validateGame } from '../src/data/games';
 import { resetClaudeBridge, type SampleFn } from '../src/lib/claude';
 import { href, parseHash } from '../src/lib/router';
@@ -104,17 +104,45 @@ describe('AI record repair', () => {
 
   it('extracts JSON wrapped in prose or fences', () => {
     expect(extractJson('Here:\n```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(extractJson('Sure! {"a":1} Hope that helps.')).toEqual({ a: 1 });
     expect(() => extractJson('nope')).toThrow();
   });
 
-  it('builds a prompt that carries the record model and rules', () => {
-    const p = buildPrompt('Hades II', TODAY, true);
-    expect(p).toContain('interface GameRecord');
-    expect(p).toContain('Steam Deck LCD');
-    expect(p).toContain('Search the web');
-    expect(buildPrompt('X', TODAY, false)).toContain('own knowledge');
+  it('repairs the JSON slips models make', () => {
+    // raw newline inside a string, unescaped inner quotes, trailing commas, comments, citation tags
+    const broken = '{"summary": "Jin\nSakai, the "Ghost", fights.", // note\n "tags": ["samurai", "open world",], <cite index="1">"year": 2020</cite>,}';
+    expect(extractJson(broken)).toEqual({ summary: 'Jin\nSakai, the "Ghost", fights.', tags: ['samurai', 'open world'], year: 2020 });
+  });
+
+  it('salvages a reply that was cut off', () => {
+    const v = extractJson('{"title": "Ghost of Tsushima", "critics": [{"outlet": "IGN", "raw": 9}, {"outlet": "Game') as Record<string, unknown>;
+    expect(v.title).toBe('Ghost of Tsushima');
+    expect((v.critics as unknown[]).length).toBe(2);
+    expect(repairJson('{"a": [1, 2')).toBe('{"a": [1, 2]}');
+  });
+
+  it('builds research and section prompts', () => {
+    const r = buildResearchPrompt('Hades II', TODAY);
+    expect(r).toContain('NOT JSON');
+    expect(r).toContain('LCD');
+    const a = buildSectionPrompt('Hades II', TODAY, 'a', 'notes here');
+    expect(a).toContain('interface GameRecord');
+    expect(a).toContain('critics');
+    expect(a).toContain('notes here');
+    expect(a).not.toContain('steamDeck: the ORIGINAL');
+    const b = buildSectionPrompt('Hades II', TODAY, 'b', '');
+    expect(b).toContain('Steam Deck LCD only');
+    expect(b).toContain('own knowledge');
   });
 });
+
+function halves() {
+  const g = claudeGame().game as Record<string, unknown>;
+  const keysA = ['id', 'title', 'developer', 'publisher', 'releaseYear', 'steamAppId', 'palette', 'summary', 'critics', 'community', 'gameplay', 'classification'];
+  const A = Object.fromEntries(Object.entries(g).filter(([k]) => keysA.includes(k)));
+  const B = Object.fromEntries(Object.entries(g).filter(([k]) => !keysA.includes(k)));
+  return { A, B };
+}
 
 describe('AI generation', () => {
   beforeEach(() => {
@@ -126,30 +154,72 @@ describe('AI generation', () => {
     resetClaudeBridge();
   });
 
-  it('asks Claude once, with web search when available, and returns the record', async () => {
-    const sample = vi.fn(async (_input: string, opts?: { onText?: (p: { text: string; delta: string }) => void }) => {
-      opts?.onText?.({ text: '{"game"', delta: '{"game"' });
-      return { text: JSON.stringify(claudeGame()), sources: [{ url: 'https://www.ign.com/articles/x', title: 'IGN review' }] };
+  it('researches on the web, then writes both halves in parallel and merges them', async () => {
+    const { A, B } = halves();
+    const calls: { prompt: string; webSearch?: boolean }[] = [];
+    const sample = vi.fn(async (prompt: string, opts?: { webSearch?: boolean; onText?: (p: { text: string; delta: string }) => void }) => {
+      calls.push({ prompt, webSearch: opts?.webSearch });
+      opts?.onText?.({ text: 'notes', delta: 'notes' });
+      return { text: 'Identity: Hollow Knight: Silksong by Team Cherry.', sources: [{ url: 'https://www.ign.com/articles/x', title: 'IGN review' }] };
     }) as unknown as SampleFn;
+    sample.json = vi.fn(async (prompt: string) => {
+      calls.push({ prompt });
+      return (prompt.includes('Write ONLY these fields of GameRecord: id,') ? A : B) as never;
+    }) as SampleFn['json'];
     sample.limits = async () => ({ webSearch: true });
-    const progress: number[] = [];
-    const [a, b] = await Promise.all([
-      generateAiGame('Silksong', { sample, today: TODAY, onProgress: (n) => progress.push(n) }),
+    const phases: string[] = [];
+    const [r1, r2] = await Promise.all([
+      generateAiGame('Silksong', { sample, today: TODAY, onProgress: (_n, p) => phases.push(p ?? '') }),
       generateAiGame('Silksong', { sample, today: TODAY }),
     ]);
-    expect(sample).toHaveBeenCalledTimes(1);
-    expect((sample as unknown as { mock: { calls: [string, { webSearch: boolean }][] } }).mock.calls[0][1].webSearch).toBe(true);
-    expect(a.game.title).toBe('Hollow Knight: Silksong');
-    expect(b).toBe(a);
-    expect(a.game.sources?.map((s) => s.title)).toContain('IGN review');
-    expect(progress).toEqual([7]);
+    expect(r2).toBe(r1);
+    expect(calls).toHaveLength(3);
+    expect(calls[0].webSearch).toBe(true);
+    expect(calls[0].prompt).toContain('NOT JSON');
+    expect(calls[1].prompt).toContain('Team Cherry'); // research notes passed on
+    expect(phases).toContain('research');
+    expect(phases).toContain('writing');
+    const g = r1.game;
+    expect(g.title).toBe('Hollow Knight: Silksong');
+    expect(g.critics.length).toBe(3);
+    expect(g.steamDeck.tier).toBe('A');
+    expect(g.sources?.map((s) => s.title)).toContain('IGN review');
+    expect(r1.issues).toEqual([]);
   });
 
-  it('reports truncation, bad JSON, rate limits and no Claude', async () => {
-    const make = (impl: () => Promise<unknown>) => Object.assign(vi.fn(impl), { limits: async () => ({}) }) as unknown as SampleFn;
-    await expect(generateAiGame('A', { sample: make(async () => ({ text: '{', truncated: true })) })).rejects.toMatchObject({ code: 'truncated' });
-    await expect(generateAiGame('B', { sample: make(async () => ({ text: 'sorry' })) })).rejects.toMatchObject({ code: 'bad_json' });
-    await expect(generateAiGame('C', { sample: make(async () => Promise.reject({ code: 'rate_limited', message: 'x' })) })).rejects.toMatchObject({ code: 'rate_limited' });
+  it('recovers from invalid_json by repairing the raw reply', async () => {
+    const { A, B } = halves();
+    const sample = Object.assign(vi.fn(), {
+      limits: async () => ({}),
+      json: vi.fn(async (prompt: string) => {
+        const obj = prompt.includes('Write ONLY these fields of GameRecord: id,') ? A : B;
+        // the platform gave up: trailing comma and a raw newline in a string
+        return Promise.reject({ code: 'invalid_json', message: 'x', text: 'Here you go:\n' + JSON.stringify(obj).replace('}', ',}').replace('Fast metroidvania.', 'Fast\nmetroidvania.') });
+      }),
+    }) as unknown as SampleFn;
+    const r = await generateAiGame('Silksong 2', { sample, today: TODAY });
+    expect(r.game.title).toBe('Hollow Knight: Silksong');
+    expect(r.game.gameplay.playsLike).toBe('Fast\nmetroidvania.');
+  });
+
+  it('keeps going from memory when web research fails', async () => {
+    const { A, B } = halves();
+    const sample = Object.assign(vi.fn(async () => Promise.reject({ code: 'upstream_error', message: 'x' })), {
+      limits: async () => ({ webSearch: true }),
+      json: vi.fn(async (prompt: string) => (prompt.includes('Write ONLY these fields of GameRecord: id,') ? A : B)),
+    }) as unknown as SampleFn;
+    const r = await generateAiGame('Silksong 3', { sample, today: TODAY });
+    expect(r.game.title).toBe('Hollow Knight: Silksong');
+    expect((sample.json as unknown as { mock: { calls: string[][] } }).mock.calls[0][0]).toContain('own knowledge');
+  });
+
+  it('reports bad JSON with the raw reply, rate limits, not-a-game and no Claude', async () => {
+    const mk = (json: () => Promise<unknown>, research = 'notes') =>
+      Object.assign(vi.fn(async () => ({ text: research })), { limits: async () => ({ webSearch: true }), json: vi.fn(json) }) as unknown as SampleFn;
+    await expect(generateAiGame('A', { sample: mk(async () => Promise.reject({ code: 'invalid_json', text: 'sorry, no' })) })).rejects.toMatchObject({ code: 'bad_json', raw: 'sorry, no' });
+    await expect(generateAiGame('C', { sample: mk(async () => Promise.reject({ code: 'rate_limited', message: 'x' })) })).rejects.toMatchObject({ code: 'rate_limited' });
+    await expect(generateAiGame('E', { sample: mk(async () => ({}), 'NOT A GAME: That is a breakfast cereal.') })).rejects.toMatchObject({ code: 'not_a_game', message: 'That is a breakfast cereal.' });
+    await expect(generateAiGame('F', { sample: mk(async () => ({ error: 'No such game.' }), 'notes') })).rejects.toMatchObject({ code: 'not_a_game' });
     await expect(generateAiGame('D', { sample: null })).rejects.toMatchObject({ code: 'unavailable' });
   });
 
