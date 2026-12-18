@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DeckTier, GameRecord } from '../data/types';
 import { DECK_TIER_INFO, DECK_TIER_ORDER, allTags, deckScore } from '../data/games';
 import { criticConsensus } from '../lib/normalize';
-import { filterGames, sortGames, type SortKey } from '../lib/search';
+import { filterGames, parseQuery, sortGames, type SortKey } from '../lib/search';
+import { searchGames, type DiscoverHit } from '../data/discover';
 import { href } from '../lib/router';
 import { useAppState } from '../state/AppStateProvider';
-import { BookmarkIcon, Kbd, SafeImage, ScoreRing, SearchIcon, TierBadge, XIcon, cx } from '../components/ui';
+import { BookmarkIcon, CompassIcon, ExternalIcon, Kbd, SafeImage, ScoreRing, SearchIcon, TierBadge, XIcon, cx } from '../components/ui';
 
 const LONGEVITY_LABEL = { 'play-once': 'Play once & beat', replayable: 'Replayable', forever: 'Forever game' } as const;
 
-export function CatalogView({ games, onOpen }: { games: GameRecord[]; onOpen: (id: string) => void }) {
+export function CatalogView({ games, onOpen, onExplore }: { games: GameRecord[]; onOpen: (id: string) => void; onExplore: (title: string) => void }) {
   const { state, update } = useAppState();
   const [query, setQuery] = useState(() => sessionStorage.getItem('gh_q') ?? '');
   const [tiers, setTiers] = useState<DeckTier[]>([]);
@@ -26,6 +27,12 @@ export function CatalogView({ games, onOpen }: { games: GameRecord[]; onOpen: (i
   const savedIds = state.lists.saved?.gameIds ?? [];
 
   useEffect(() => setActive(-1), [query, tiers, tags]);
+
+  // Live "any game" lookup for the free-text part of the query.
+  const discoverText = useMemo(() => parseQuery(query).text.join(' '), [query]);
+  const discover = useDiscover(discoverText);
+  const curatedTitles = useMemo(() => new Map(games.map((g) => [g.title.toLowerCase(), g.id])), [games]);
+  const extraHits = discover.hits.filter((h) => !curatedTitles.has(h.title.toLowerCase()));
 
   // Global shortcuts: "/" or Ctrl/Cmd+K focuses search.
   useEffect(() => {
@@ -59,6 +66,8 @@ export function CatalogView({ games, onOpen }: { games: GameRecord[]; onOpen: (i
       setActive((a) => Math.max(-1, a - 1));
     } else if (e.key === 'Enter' && results.length) {
       onOpen(results[Math.max(0, active)].id);
+    } else if (e.key === 'Enter' && extraHits.length) {
+      onExplore(extraHits[0].title);
     }
   };
 
@@ -97,7 +106,7 @@ export function CatalogView({ games, onOpen }: { games: GameRecord[]; onOpen: (i
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={onSearchKey}
-              placeholder="Search titles, tags, feel…  try  deck:a+  tag:roguelike  open:yes"
+              placeholder="Search any game, or filter: deck:a+  tag:roguelike  open:yes"
               aria-label="Search games"
               aria-controls="results"
               className="w-full rounded-2xl border border-zinc-200 bg-white/90 py-4 pl-12 pr-24 text-base shadow-lg shadow-violet-500/5 outline-none transition placeholder:text-zinc-400 focus:border-violet-400 focus:ring-4 focus:ring-violet-500/15 dark:border-white/10 dark:bg-black/40 dark:placeholder:text-zinc-500"
@@ -194,10 +203,14 @@ export function CatalogView({ games, onOpen }: { games: GameRecord[]; onOpen: (i
 
       {/* Grid */}
       {results.length === 0 ? (
-        <div className="card grid place-items-center p-12 text-center">
-          <p className="text-lg font-semibold">No games match.</p>
-          <p className="mt-1 text-sm text-zinc-500">Try removing a filter, or search a tag like “cozy” or “deck:b+”.</p>
-        </div>
+        discoverText.length >= 2 ? (
+          <p className="mb-2 text-sm text-zinc-500">No curated games match. Showing every game found on Wikipedia below.</p>
+        ) : (
+          <div className="card grid place-items-center p-12 text-center">
+            <p className="text-lg font-semibold">No games match.</p>
+            <p className="mt-1 text-sm text-zinc-500">Try removing a filter, or search a tag like “cozy” or “deck:b+”.</p>
+          </div>
+        )
       ) : (
         <div id="results" ref={gridRef} onKeyDown={onGridKey} className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {results.map((g, i) => (
@@ -205,8 +218,83 @@ export function CatalogView({ games, onOpen }: { games: GameRecord[]; onOpen: (i
           ))}
         </div>
       )}
+
+      {discoverText.length >= 2 && (
+        <section className="mt-10 animate-fade-in" aria-live="polite">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <div className="label mb-1 flex items-center gap-1.5">
+                <CompassIcon className="h-3.5 w-3.5" /> Any game · live from Wikipedia
+              </div>
+              <h2 className="text-lg font-semibold tracking-tight">More games matching “{discoverText}”</h2>
+            </div>
+            <span className="text-xs text-zinc-500">Not curated: facts, links and Metacritic where available</span>
+          </div>
+          {discover.status === 'loading' && (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-20 animate-pulse rounded-2xl bg-zinc-200 dark:bg-white/5" />
+              ))}
+            </div>
+          )}
+          {discover.status === 'error' && (
+            <p className="card p-4 text-sm text-zinc-500">Couldn’t reach Wikipedia right now. Curated games above still work offline.</p>
+          )}
+          {discover.status === 'ready' && discover.wikipediaError && (
+            <p className="mb-3 rounded-xl bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
+              {/429/.test(discover.wikipediaError)
+                ? 'Wikipedia is rate-limiting your network right now, so only PC store results are shown. Try again in a minute for console games too.'
+                : 'Wikipedia didn’t respond, so only PC store results are shown.'}
+            </p>
+          )}
+          {discover.status === 'ready' && extraHits.length === 0 && <p className="text-sm text-zinc-500">No other games found.</p>}
+          {discover.status === 'ready' && extraHits.length > 0 && (
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {extraHits.map((h) => (
+                <li key={h.title}>
+                  <a
+                    href={href({ name: 'explore', title: h.title })}
+                    className="card group flex h-full items-start justify-between gap-3 p-4 transition hover:-translate-y-0.5 hover:border-violet-400"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold group-hover:text-violet-600 dark:group-hover:text-violet-300">{h.title}</span>
+                      <span className="block truncate text-xs text-zinc-500">{h.description || 'Video game'}</span>
+                    </span>
+                    <ExternalIcon className="mt-1 h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
+}
+
+type DiscoverState = { status: 'idle' | 'loading' | 'error' | 'ready'; hits: DiscoverHit[]; wikipediaError?: string };
+
+/** Debounced, abortable Wikipedia game search. */
+function useDiscover(text: string): DiscoverState {
+  const [st, setSt] = useState<DiscoverState>({ status: 'idle', hits: [] });
+  useEffect(() => {
+    if (text.trim().length < 2) {
+      setSt({ status: 'idle', hits: [] });
+      return;
+    }
+    const ctl = new AbortController();
+    setSt((s) => ({ status: 'loading', hits: s.hits }));
+    const t = setTimeout(() => {
+      searchGames(text, ctl.signal)
+        .then((r) => !ctl.signal.aborted && setSt({ status: 'ready', ...r }))
+        .catch(() => !ctl.signal.aborted && setSt({ status: 'error', hits: [] }));
+    }, 350);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [text]);
+  return st;
 }
 
 function GameCard({ game: g, active, saved, onFocus }: { game: GameRecord; active: boolean; saved: boolean; onFocus: () => void }) {

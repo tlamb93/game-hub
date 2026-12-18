@@ -57,6 +57,7 @@ scripts/seed-data.mjs          regenerates games.json + SVG art (npm run seed)
 src/
   data/types.ts                GameRecord and related interfaces
   data/games.ts                repository: load, validate, derived helpers
+  data/discover.ts             live lookup of any game (Wikipedia, Wikidata, CheapShark)
   lib/normalize.ts             critic score normalization (documented formula)
   lib/search.ts                query parser + filtering + sorting
   lib/router.ts                tiny hash router
@@ -70,10 +71,12 @@ src/
   views/CatalogView.tsx        1. Search & Catalog
   views/GameDetailView.tsx     2. Game Details (10 tabs)
   views/DataView.tsx           3. Saved Lists / Data
+  views/ExploreGameView.tsx    live profile for any non-curated game
 tests/
   normalize.test.ts            score normalization
   storage.test.ts              migration safety, backups, read-only protection, import/export
   data.test.ts                 dataset validation + search
+  discover.test.ts             live-lookup parsing, fallbacks (mocked network)
 ```
 
 ## Using the app
@@ -176,6 +179,22 @@ Community paragraphs must not contain numeric scores; the validator rejects thin
 - A generated core-loop diagram.
 
 ---
+
+## Discover any game (live)
+
+Typing in the search box also searches **any** game, not just the curated catalog. A "More games" section appears under the curated results, and opening a result gives a **live profile** at `#/explore/<title>`.
+
+Only free, keyless sources that allow browser (CORS) requests are used:
+
+| Source | Used for |
+|---|---|
+| Wikipedia (Action API search + REST summary) | Finding games (articles with the video-game infobox), description |
+| Wikidata | Steam, OpenCritic and HowLongToBeat IDs; genre, developer, publisher, release date, platforms |
+| CheapShark | A second search source (PC games), Metacritic score, Steam's *text* rating (the percentage is discarded) |
+
+**Resilience:** both searches run in parallel and the search only fails if both do. If Wikipedia is rate-limiting the visitor's network, PC store results still appear with a notice. If Wikidata fails, the Steam ID is looked up on CheapShark instead. If there's no Wikipedia article, a store-only profile is built. Responses are cached per tab in `sessionStorage`. Wikimedia requests send an `Api-User-Agent` header, as Wikimedia asks of browser clients.
+
+Live profiles are clearly labelled **"not curated"**. They show facts, a normalized Metacritic score where available, outlet / Reddit / Steam / ProtonDB / HowLongToBeat links, and art. The hand-written sections (loop comparisons, Deck LCD scoring, sentiment paragraphs) exist only for curated games. **Copy curation template** produces a pre-filled `GameRecord` to complete and add to `games.json`. Live games can be saved and annotated like curated ones; they're stored as `wiki:<title>` IDs.
 
 ## Roadmap (v2)
 

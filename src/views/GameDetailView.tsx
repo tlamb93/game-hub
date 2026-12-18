@@ -235,7 +235,7 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function SaveButton({ id }: { id: string }) {
+export function SaveButton({ id }: { id: string }) {
   const { saved, toggle } = useSaved(id);
   const { readOnly } = useAppState();
   return (
@@ -257,7 +257,7 @@ function SaveButton({ id }: { id: string }) {
   );
 }
 
-function NotesBox({ id }: { id: string }) {
+export function NotesBox({ id }: { id: string }) {
   const { state, update, readOnly } = useAppState();
   const note = state.notes[id]?.text ?? '';
   return (

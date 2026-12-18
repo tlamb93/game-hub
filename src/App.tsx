@@ -7,6 +7,7 @@ import { useAppState } from './state/AppStateProvider';
 import { CatalogView } from './views/CatalogView';
 import { GameDetailView, TABS } from './views/GameDetailView';
 import { DataView } from './views/DataView';
+import { ExploreGameView } from './views/ExploreGameView';
 import { AlertIcon, DatabaseIcon, GridIcon, MoonIcon, SunIcon, XIcon, cx } from './components/ui';
 
 type Load = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; games: GameRecord[]; disclaimer: string };
@@ -33,7 +34,7 @@ export default function App() {
 
   useEffect(() => {
     const game = route.name === 'game' ? games.find((g) => g.id === route.id) : undefined;
-    document.title = game ? `${game.title} · Game Hub` : route.name === 'data' ? 'Your data · Game Hub' : 'Game Hub';
+    document.title = game ? `${game.title} · Game Hub` : route.name === 'explore' ? `${route.title} · Game Hub` : route.name === 'data' ? 'Your data · Game Hub' : 'Game Hub';
   }, [route, games]);
 
   let body: React.ReactNode;
@@ -69,11 +70,13 @@ export default function App() {
           neighbours={{ prev: ordered[i - 1], next: ordered[i + 1] }}
         />
       );
+  } else if (route.name === 'explore') {
+    body = <ExploreGameView title={route.title} onBack={() => navigate({ name: 'catalog' })} />;
   } else if (route.name === 'data') body = <DataView games={games} disclaimer={data.disclaimer} />;
-  else body = <CatalogView games={games} onOpen={(id) => navigate({ name: 'game', id, tab: null })} />;
+  else body = <CatalogView games={games} onOpen={(id) => navigate({ name: 'game', id, tab: null })} onExplore={(title) => navigate({ name: 'explore', title })} />;
 
   const navItem = (name: 'catalog' | 'data', label: string, Icon: typeof GridIcon) => {
-    const on = route.name === name || (name === 'catalog' && route.name === 'game');
+    const on = route.name === name || (name === 'catalog' && (route.name === 'game' || route.name === 'explore'));
     return (
       <a
         href={href({ name } as never)}

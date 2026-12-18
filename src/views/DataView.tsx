@@ -4,6 +4,7 @@ import { useAppState } from '../state/AppStateProvider';
 import { CURRENT_SCHEMA_VERSION, STORAGE_KEY, type AppState, type ThemePref } from '../lib/storage/schema';
 import { buildExport, downloadJson, exportFilename, parseImport } from '../lib/storage/transfer';
 import { href } from '../lib/router';
+import { isDiscoverId, titleFromDiscoverId } from '../data/discover';
 import { AlertIcon, CheckIcon, DatabaseIcon, Section, cx } from '../components/ui';
 
 function ago(iso: string | null): string {
@@ -172,12 +173,13 @@ export function DataView({ games, disclaimer }: { games: GameRecord[]; disclaime
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {state.lists.saved.gameIds.map((id) => {
               const g = byId.get(id);
+              const live = isDiscoverId(id);
               return (
                 <li key={id}>
-                  <a href={href({ name: 'game', id, tab: null })} className="card flex items-center justify-between p-3 text-sm hover:border-violet-400">
-                    <span className="font-medium">{g?.title ?? id}</span>
+                  <a href={live ? href({ name: 'explore', title: titleFromDiscoverId(id) }) : href({ name: 'game', id, tab: null })} className="card flex items-center justify-between p-3 text-sm hover:border-violet-400">
+                    <span className="font-medium">{g?.title ?? (live ? titleFromDiscoverId(id) : id)}</span>
                     {state.notes[id] && <span className="chip">note</span>}
-                    {!g && <span className="chip">not in catalog</span>}
+                    {!g && <span className="chip">{live ? 'live profile' : 'not in catalog'}</span>}
                   </a>
                 </li>
               );
